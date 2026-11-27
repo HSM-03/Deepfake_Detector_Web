@@ -5,7 +5,8 @@ rPPG 분류기 개선 작업 2 — 부위별 맥박 신호 저장 (docs/rppg-reg
   python -m scripts.extract_region_signals ubfc                     UBFC DATASET_2의 subject 전부(개발 중 확인용)
   python -m scripts.extract_region_signals videos /app/out/06.mp4 …  직접 찍은 영상(개발 중 확인용)
   python -m scripts.extract_region_signals celebdf                 5-5 Celeb-DF 검증 세트(out/stage5/celebdf_val.jsonl, 평가 세트 밖) — τ를 넣은 판정 기준선 재계산용
-  공통: --preview 3   영상마다 부위를 칠한 프레임 3장을 /app/out/rppg_region/preview/에 저장(얼굴이 담김 — 확인 뒤 지운다)
+  공통: --index /app/out/rppg_region/sealed/index_final.jsonl   기록 파일을 따로 둔다(③ 최종 시험: 고정 전까지 열지 않는 봉인 기록)
+        --preview 3   영상마다 부위를 칠한 프레임 3장을 /app/out/rppg_region/preview/에 저장(얼굴이 담김 — 확인 뒤 지운다)
 
 - 서비스와 같은 추적(앞 RPPG_MAX_ANALYSIS_SEC초)에서 새 부위(rppg_region.regions)를 함께 잰다. 특징 6개·SQI는 서비스와 같은 함수로 계산한다.
 - 영상마다 signals/<출처>/<조작 방식>/<영상>.npz(부위별 프레임별 평균 RGB·픽셀 수·추적 여부·얼굴 위치)와 index.jsonl 한 줄.
@@ -139,6 +140,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description='부위별 맥박 신호 저장 (작업 2)')
     parser.add_argument('--root', type=Path, default=settings.DATASET_DIR)
     parser.add_argument('--preview', type=int, default=0)
+    parser.add_argument('--index', type=Path, default=None, help='기록 파일(기본 out/rppg_region/index.jsonl)')
+    parser.add_argument('--signals-dir', default='signals', help='npz를 둘 out/rppg_region 아래 폴더(③은 sealed/signals)')
     sub = parser.add_subparsers(dest='source', required=True)
     f = sub.add_parser('ffpp')
     f.add_argument('--batch', type=Path, required=True)
@@ -150,8 +153,14 @@ def main() -> int:
     v.add_argument('paths', type=Path, nargs='+')
     args = parser.parse_args()
 
+    global INDEX
+    if args.index:
+        INDEX = args.index
     jobs = {'ffpp': jobs_ffpp, 'ubfc': jobs_ubfc, 'videos': jobs_videos, 'celebdf': jobs_celebdf}[args.source](args)
+    if args.signals_dir != 'signals':
+        jobs = [(path, key, OUT / args.signals_dir / npz.relative_to(OUT / 'signals')) for path, key, npz in jobs]
     OUT.mkdir(parents=True, exist_ok=True)
+    INDEX.parent.mkdir(parents=True, exist_ok=True)
     done = set()
     if INDEX.exists():
         done = {index_key(json.loads(line)) for line in INDEX.read_text(encoding='utf-8').splitlines() if line.strip()}
