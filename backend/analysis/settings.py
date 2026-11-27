@@ -37,18 +37,23 @@ DUMMY_STAGE_SECONDS = {'preprocess': 4.0, 'model': 5.0, 'rppg': 6.0, 'fusion': 2
 # 영상 길이가 이보다 짧으면 분석하지 않는다 (30fps 기준 300프레임)
 MIN_DURATION_SEC = 10.0
 
-# ── 융합 판정 (상세제안서 기능 6) ──
-# S = (1 − w)·P_model + w·P_rppg,  w = α·SQI
-# 아래 값은 전부 예시다. 5단계에서 Celeb-DF 검증 세트로 확정한다. 프론트엔드 목(frontend/src/mocks/scenarios.ts)과 같은 값이다
-ALPHA = 0.5  # w = α·SQI
-SCORE_REAL_MAX = 0.4  # S가 이 값 이하면 진짜
-SCORE_FAKE_MIN = 0.6  # S가 이 값 이상이면 가짜
+# ── 판정 규칙 (docs/rppg-region-preregistration.md 3절, rPPG 비대칭 규칙 — 14주차 최종 버전) ──
+# 메인 모델 판정: P_model ≥ MAIN_FAKE_MIN → 가짜, 그 아래 → 진짜 (작업 1, Celeb-DF 검증 세트에서 진짜 오판율 ≤ 10% 안에서 선택)
+# rPPG는 '진짜' 판정을 만들지 않는다. SQI ≥ SQI_MIN일 때만:
+#   메인 진짜 + P_rppg ≥ RPPG_TAU → 판단 보류(rPPG 이상 신호) / 메인 가짜 + |P_model − P_rppg| ≥ CONFLICT_GAP → 판단 보류(두 축 상충)
+# S = (1 − w)·P_model + w·P_rppg (w = α·SQI)는 판정에 쓰지 않고 화면 표시용으로만 계산한다(상세제안서 대비 설계 변경).
+# 프론트엔드 목(frontend/src/mocks/scenarios.ts)과 같은 값이다
+MAIN_FAKE_MIN = 0.7  # 메인 모델 판정선 (작업 1, 2026-11-26)
+RPPG_TAU = 0.6  # rPPG 이상 신호 기준 τ — 작업 3 뒤 scripts/region_final_rule.py로 정한다(사전 등록 변경 기록 2026-11-27). 지금은 자리 값
+ALPHA = 0.5  # w = α·SQI (표시용 S에만 쓴다)
 CONFLICT_GAP = 0.4  # |P_model − P_rppg|가 이 값 이상이면 두 축이 상충
-SQI_MIN = 0.5  # SQI 하한. 미만이면 'rPPG 기여도 낮음'
+SQI_MIN = 0.5  # SQI 하한. 미만이면 'rPPG 미반영'
 SQI_GOOD_MIN = 0.7  # SQI 등급: 이 값 이상 '양호', SQI_MIN 이상 '보통', 그 아래 '낮음'
-# S가 경계 구간(SCORE_REAL_MAX < S < SCORE_FAKE_MIN)인데 두 축이 상충하지 않을 때의 판정 — 5-5에서 정함(2026-10-26).
-# 사전 등록(docs/stage5-preregistration.md 5절) 규칙: Celeb-DF 검증 세트에서 보류 비율 20% 이하 후보 중 확신 오류율 최소.
-# 'hold'는 확신 오류가 가장 낮았지만(8.6%) 보류 22.8%로 상한을 넘었고, 'fake' 16.2% < 'real' 18.8%. 'real' | 'fake'
+
+# 5-5 기록용(판정에 쓰지 않음): 예전 규칙은 S로 판정했다(S ≤ 0.4 진짜, ≥ 0.6 가짜, 사이는 BOUNDARY_VERDICT).
+# scripts/evaluate_fusion.py가 5-5 결과를 다시 낼 때만 읽는다.
+SCORE_REAL_MAX = 0.4
+SCORE_FAKE_MIN = 0.6
 BOUNDARY_VERDICT = 'fake'
 
 # ── 메인 모델 (기능 3) ──

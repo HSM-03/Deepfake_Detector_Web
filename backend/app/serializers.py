@@ -2,6 +2,8 @@
 import time
 from datetime import datetime, timezone
 
+from analysis import fusion
+
 from . import progress
 from . import schemas as s
 from .models import Job
@@ -142,14 +144,16 @@ def job_result(job: Job) -> s.DoneResult | s.HoldResult | s.FailedResult | None:
         w=r.w,
         sqi=s.SqiInfo(value=r.sqi, grade=r.sqi_grade, components=r.sqi_components),
         roi_bpm=r.roi_bpm,
-        thresholds=r.thresholds,
+        # 14주차 전 결과는 예전 키(score_real_max 등)로 저장돼 있다 — 지금 형식의 키만 남기고 없는 키는 지금 설정으로 채운다
+        thresholds={**fusion.thresholds(), **{k: v for k, v in (r.thresholds or {}).items() if k in s.Thresholds.model_fields}},
         interpretation=r.interpretation,
     )
     if job.state == 'hold':
         review = None
         if job.review:
             review = s.Review(decision=job.review.decision, reason=job.review.reason, reviewed_at=iso(job.review.reviewed_at))
-        return s.HoldResult(**base, **scored, result_type='hold', verdict='hold', score=None, axis_gap=r.axis_gap, review=review)
+        return s.HoldResult(**base, **scored, result_type='hold', verdict='hold', score=None,
+                            hold_reason=r.hold_reason or 'conflict', axis_gap=r.axis_gap, review=review)
     return s.DoneResult(
         **base, **scored, result_type='done', verdict=r.verdict, score=r.score, rppg_low_contribution=r.rppg_low_contribution,
     )

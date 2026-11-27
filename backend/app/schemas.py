@@ -81,8 +81,8 @@ class SqiInfo(BaseModel):
 
 
 class Thresholds(BaseModel):
-    score_real_max: float
-    score_fake_min: float
+    main_fake_min: float
+    rppg_tau: float
     conflict_gap: float
     sqi_min: float
     alpha: float
@@ -135,6 +135,7 @@ class HoldResult(_ResultBase, _ScoredFields):
     result_type: Literal['hold']
     verdict: Literal['hold']
     score: None
+    hold_reason: Literal['conflict', 'rppg_anomaly']
     axis_gap: float
     review: Review | None
 

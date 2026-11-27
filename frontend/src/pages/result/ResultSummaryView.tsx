@@ -26,7 +26,7 @@ export function ResultSummaryView({ result }: Props) {
       <div className="result-grid">
         <AxisScores result={result} score={result.score} />
         <ScoreFormula result={result} />
-        <SqiCard sqi={result.sqi} thresholds={result.thresholds} w={result.w} low={result.rppg_low_contribution} />
+        <SqiCard sqi={result.sqi} thresholds={result.thresholds} low={result.rppg_low_contribution} />
         <RoiBpmCard roiBpm={result.roi_bpm} />
       </div>
       <ResultActionBar jobId={result.job_id} />

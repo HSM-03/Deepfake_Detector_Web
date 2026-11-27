@@ -185,7 +185,9 @@ def _analyze(db, job: Job, tracker: Tracker) -> str:
     # ── 5. 융합 판정 (규칙은 실제) ──
     _advance(tracker, ['fusion'], seconds['fusion'])
     outcome = fusion.fuse(main.p_model, result['p_rppg'], result['sqi'])
-    tracker.log('fusion', f'{p if dummy_rppg else ""}융합 판정 완료 — SQI = {result["sqi"]:.2f}, w = {outcome.w:.2f}'
+    names = {'real': '진짜', 'fake': '가짜', 'hold': '판단 보류', 'conflict': '두 축 상충', 'rppg_anomaly': 'rPPG 이상 신호'}
+    tracker.log('fusion', f'{p if dummy_rppg else ""}융합 판정 완료 — 메인 모델 {names[outcome.main_verdict]} → {names[outcome.verdict]}'
+                + (f'({names[outcome.hold_reason]})' if outcome.hold_reason else '') + f', SQI = {result["sqi"]:.2f}'
                 + (' (rPPG 미반영: 신호 품질 낮음)' if outcome.rppg_low_contribution else ''))
 
     interpretation = interpret.interpretation(
@@ -200,7 +202,8 @@ def _analyze(db, job: Job, tracker: Tracker) -> str:
                                        rppg_mirrors_model=result['mirrors'], rppg_measured=result['measured'])
     job.result = Result(
         verdict=outcome.verdict,
-        score=outcome.score,
+        hold_reason=outcome.hold_reason,
+        score=None if outcome.verdict == 'hold' else outcome.score,  # 보류는 S를 표시하지 않는다(api.ts HoldResult)
         p_model=round(main.p_model, 3),
         p_model_std=round(main.p_model_std, 3),
         p_rppg=round(result['p_rppg'], 3),

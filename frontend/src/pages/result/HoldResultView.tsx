@@ -29,7 +29,7 @@ export function HoldResultView({ result }: Props) {
       <div className="result-grid">
         <AxisScores result={result} score={null} gapArrow />
         <HoldConditionCard result={result} />
-        <SqiCard sqi={result.sqi} thresholds={result.thresholds} w={result.w} low={false} />
+        <SqiCard sqi={result.sqi} thresholds={result.thresholds} low={false} />
         <RoiBpmCard roiBpm={result.roi_bpm} />
       </div>
       <ReviewPanel jobId={result.job_id} review={review} onSaved={setReview} />

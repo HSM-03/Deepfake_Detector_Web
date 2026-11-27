@@ -4,6 +4,7 @@ rPPG 분류기 개선 작업 2 — 부위별 맥박 신호 저장 (docs/rppg-reg
   python -m scripts.extract_region_signals ffpp --batch /app/out/rppg_region/batches/xxx.json --manipulations Deepfakes,FaceSwap
   python -m scripts.extract_region_signals ubfc                     UBFC DATASET_2의 subject 전부(개발 중 확인용)
   python -m scripts.extract_region_signals videos /app/out/06.mp4 …  직접 찍은 영상(개발 중 확인용)
+  python -m scripts.extract_region_signals celebdf                 5-5 Celeb-DF 검증 세트(out/stage5/celebdf_val.jsonl, 평가 세트 밖) — τ를 넣은 판정 기준선 재계산용
   공통: --preview 3   영상마다 부위를 칠한 프레임 3장을 /app/out/rppg_region/preview/에 저장(얼굴이 담김 — 확인 뒤 지운다)
 
 - 서비스와 같은 추적(앞 RPPG_MAX_ANALYSIS_SEC초)에서 새 부위(rppg_region.regions)를 함께 잰다. 특징 6개·SQI는 서비스와 같은 함수로 계산한다.
@@ -118,6 +119,22 @@ def jobs_videos(args) -> list[tuple[Path, dict, Path]]:
              OUT / 'signals' / 'own' / f'{p.stem}.npz') for p in args.paths]
 
 
+def jobs_celebdf(args) -> list[tuple[Path, dict, Path]]:
+    """5-5 검증 세트만(평가 세트 518편은 읽지 않는다). 얼굴 미검출로 빠진 영상도 목록에 있으면 처리해 두고, 쓸지는 평가 스크립트가 정한다"""
+    val = Path('/app/out/stage5/celebdf_val.jsonl')
+    test = set((settings.CELEBDF_DIR / 'List_of_testing_videos.txt').read_text(encoding='utf-8').split())
+    out = []
+    for line in val.read_text(encoding='utf-8').splitlines():
+        if not line.strip():
+            continue
+        video = json.loads(line)['video']  # 'Celeb-real/id30_0002.mp4'
+        assert video not in test, f'평가 세트 영상: {video}'
+        out.append((settings.CELEBDF_DIR / video,
+                    {'source': 'celebdf', 'video_id': video, 'role': json.loads(line)['label'], 'manipulation': None, 'compression': None},
+                    OUT / 'signals' / 'celebdf' / video.replace('.mp4', '.npz')))
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description='부위별 맥박 신호 저장 (작업 2)')
     parser.add_argument('--root', type=Path, default=settings.DATASET_DIR)
@@ -128,11 +145,12 @@ def main() -> int:
     f.add_argument('--manipulations', required=True, help='쉼표로 구분: ' + ','.join(MANIPULATIONS))
     f.add_argument('--compression', default='raw', choices=('raw',))  # 이번 작업은 c0만
     sub.add_parser('ubfc')
+    sub.add_parser('celebdf')
     v = sub.add_parser('videos')
     v.add_argument('paths', type=Path, nargs='+')
     args = parser.parse_args()
 
-    jobs = {'ffpp': jobs_ffpp, 'ubfc': jobs_ubfc, 'videos': jobs_videos}[args.source](args)
+    jobs = {'ffpp': jobs_ffpp, 'ubfc': jobs_ubfc, 'videos': jobs_videos, 'celebdf': jobs_celebdf}[args.source](args)
     OUT.mkdir(parents=True, exist_ok=True)
     done = set()
     if INDEX.exists():

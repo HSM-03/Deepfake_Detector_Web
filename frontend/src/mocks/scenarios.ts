@@ -15,10 +15,10 @@ import type {
 
 export type ScenarioKey = 'real' | 'fake' | 'hold' | 'failed' | 'low_sqi';
 
-/** 판정 임계값 (예시). 실제 값은 성능 평가 실험으로 확정 */
+/** 판정 임계값 — 백엔드 analysis/settings.py와 같은 값(rPPG 비대칭 규칙). τ는 작업 3 뒤 확정 */
 export const THRESHOLDS: Thresholds = {
-  score_real_max: 0.4,
-  score_fake_min: 0.6,
+  main_fake_min: 0.7,
+  rppg_tau: 0.6,
   conflict_gap: 0.4,
   sqi_min: 0.5,
   alpha: 0.5,
@@ -103,7 +103,7 @@ export const SCENARIOS: Record<ScenarioKey, ScenarioTemplate> = {
     kind: 'scored',
     label: '가짜',
     video: VIDEO_FHD,
-    p_model: 0.71,
+    p_model: 0.82,
     p_model_std: 0.11,
     p_rppg: 0.88,
     sqi: 0.76,
@@ -123,7 +123,7 @@ export const SCENARIOS: Record<ScenarioKey, ScenarioTemplate> = {
     ],
   },
 
-  /* ③ 판단 보류 — SQI는 충분한데 두 축이 크게 상충 */
+  /* ③ 판단 보류 — 메인 모델은 진짜 쪽인데, 신호 품질이 충분한 rPPG가 이상 신호(P_rppg ≥ τ) */
   hold: {
     kind: 'scored',
     label: '판단 보류',
@@ -135,7 +135,7 @@ export const SCENARIOS: Record<ScenarioKey, ScenarioTemplate> = {
     sqi_components: { face_pixels: 0.9, compression: 0.74, illumination: 0.81, motion: 0.72 },
     roi_bpm: { forehead: 58, left_cheek: 104, right_cheek: 131 },
     interpretation:
-      '신호 품질은 충분하지만 메인 모델은 진짜 쪽, rPPG 축은 가짜 쪽으로 판단해 두 축이 크게 상충합니다. 임의로 한쪽을 택하지 않고 판단을 보류합니다.',
+      '메인 모델은 진짜 쪽(판정선 0.70 미만)이지만, 신호 품질이 충분한 rPPG가 이상 신호(기준 τ = 0.60 이상)를 보여 판단을 보류합니다. 메인 모델이 놓친 합성 영상일 수 있어 검토자의 확인이 필요합니다.',
     periodicity: 0.18,
     noise: 0.8,
     features: [
@@ -171,19 +171,19 @@ export const SCENARIOS: Record<ScenarioKey, ScenarioTemplate> = {
     },
   },
 
-  /* ⑤ SQI 낮음 — w≈0, 사실상 메인 모델 단독 판정 */
+  /* ⑤ SQI 낮음 — rPPG 미반영, 메인 모델 판정 */
   low_sqi: {
     kind: 'scored',
     label: '가짜 (SQI 낮음)',
     video: { width: 426, height: 240, fps: 24, duration_sec: 18.5, frame_count: 444, codec: 'h264' },
-    p_model: 0.68,
+    p_model: 0.76,
     p_model_std: 0.14,
     p_rppg: 0.35,
     sqi: 0.18,
     sqi_components: { face_pixels: 0.12, compression: 0.15, illumination: 0.31, motion: 0.22 },
     roi_bpm: { forehead: 88, left_cheek: null, right_cheek: 141 },
     interpretation:
-      '화질이 낮아 생체신호 축의 신뢰도가 떨어집니다. rPPG 기여도 낮음 — 메인 모델 중심 판정입니다.',
+      '화질이 낮아 생체신호 축의 신뢰도가 떨어집니다. 메인 모델 점수가 판정선(0.70) 이상이라 합성 영상일 가능성이 높습니다. rPPG는 반영하지 않았습니다(메인 모델 판정).',
     periodicity: 0.25,
     noise: 1.4,
     features: [

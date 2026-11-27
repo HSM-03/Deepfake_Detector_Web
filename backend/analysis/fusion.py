@@ -1,12 +1,14 @@
 """
-융합 판정 (상세제안서 기능 6) — 두 축의 점수와 신호 품질로 최종 판정을 낸다.
+판정 규칙 — rPPG 비대칭 규칙 (docs/rppg-region-preregistration.md 3절, 14주차 최종 버전)
 
-  w = α·SQI,  S = (1 − w)·P_model + w·P_rppg
-  - SQI ≥ 하한 이고 |P_model − P_rppg| ≥ 상충 임계 → 판단 보류 (S는 내지 않는다)
-  - 그 외: S ≥ 가짜 기준 → 가짜, S ≤ 진짜 기준 → 진짜, 그 사이 → BOUNDARY_VERDICT (5-5에서 검증 세트로 정함)
-  - SQI < 하한 → 'rPPG 기여도 낮음' 표시
+  메인 모델 판정: P_model ≥ MAIN_FAKE_MIN → 가짜, 그 아래 → 진짜
+  rPPG는 어떤 경우에도 '진짜' 판정을 만들지 않는다. SQI ≥ 하한일 때만 판정을 '판단 보류'로 올린다:
+    - 메인 진짜 + P_rppg ≥ τ                      → 판단 보류 (hold_reason = 'rppg_anomaly', rPPG 이상 신호)
+    - 메인 가짜 + |P_model − P_rppg| ≥ 상충 임계   → 판단 보류 (hold_reason = 'conflict', 두 축 상충)
+  SQI < 하한 → 'rPPG 미반영' 표시, 판정은 메인 모델 그대로
+  S = (1 − w)·P_model + w·P_rppg (w = α·SQI)는 판정에 쓰지 않는 표시용 참고 점수다(상세제안서 대비 설계 변경).
 
-임계값은 모두 settings.py에 있다(예시값). 판정에 쓴 임계값은 결과와 함께 저장한다(thresholds()).
+임계값은 모두 settings.py에 있다. 판정에 쓴 임계값은 결과와 함께 저장한다(thresholds()).
 """
 from dataclasses import dataclass
 
@@ -16,7 +18,9 @@ from . import settings
 @dataclass
 class FusionOutcome:
     verdict: str  # 'real' | 'fake' | 'hold'
-    score: float | None  # S. 판단 보류면 None
+    main_verdict: str  # 메인 모델만의 판정 'real' | 'fake'
+    hold_reason: str | None  # 'conflict' | 'rppg_anomaly' (보류가 아니면 None)
+    score: float  # S — 표시용 참고 점수(판정에 쓰지 않음)
     w: float
     axis_gap: float
     rppg_low_contribution: bool
@@ -26,8 +30,8 @@ class FusionOutcome:
 def thresholds() -> dict:
     """API 응답의 Thresholds 형식 (frontend/src/types/api.ts)"""
     return {
-        'score_real_max': settings.SCORE_REAL_MAX,
-        'score_fake_min': settings.SCORE_FAKE_MIN,
+        'main_fake_min': settings.MAIN_FAKE_MIN,
+        'rppg_tau': settings.RPPG_TAU,
         'conflict_gap': settings.CONFLICT_GAP,
         'sqi_min': settings.SQI_MIN,
         'alpha': settings.ALPHA,
@@ -45,22 +49,22 @@ def sqi_grade(sqi: float) -> str:
 def fuse(p_model: float, p_rppg: float, sqi: float) -> FusionOutcome:
     w = settings.ALPHA * sqi
     gap = abs(p_model - p_rppg)
-    common = dict(
+    main = 'fake' if p_model >= settings.MAIN_FAKE_MIN else 'real'
+    reliable = sqi >= settings.SQI_MIN
+
+    reason = None
+    if reliable and main == 'real' and p_rppg >= settings.RPPG_TAU:
+        reason = 'rppg_anomaly'  # 메인 모델이 놓쳤을 수 있는 가짜를 사람 검토로 넘긴다
+    elif reliable and main == 'fake' and gap >= settings.CONFLICT_GAP:
+        reason = 'conflict'  # 진짜 영상을 가짜로 단정하지 않고 사람 검토로 넘긴다
+
+    return FusionOutcome(
+        verdict='hold' if reason else main,
+        main_verdict=main,
+        hold_reason=reason,
+        score=round((1 - w) * p_model + w * p_rppg, 3),
         w=round(w, 3),
         axis_gap=round(gap, 3),
-        rppg_low_contribution=sqi < settings.SQI_MIN,
+        rppg_low_contribution=not reliable,
         sqi_grade=sqi_grade(sqi),
     )
-
-    # 신호를 믿을 만한데 두 축이 크게 엇갈리면, 한쪽을 임의로 택하지 않고 보류한다
-    if sqi >= settings.SQI_MIN and gap >= settings.CONFLICT_GAP:
-        return FusionOutcome(verdict='hold', score=None, **common)
-
-    score = (1 - w) * p_model + w * p_rppg
-    if score >= settings.SCORE_FAKE_MIN:
-        verdict = 'fake'
-    elif score <= settings.SCORE_REAL_MAX:
-        verdict = 'real'
-    else:
-        verdict = settings.BOUNDARY_VERDICT  # 경계 구간 (5-5에서 정함)
-    return FusionOutcome(verdict=verdict, score=round(score, 3), **common)

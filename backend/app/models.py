@@ -67,7 +67,9 @@ class Result(Base):
 
     job_id: Mapped[str] = mapped_column(ForeignKey('jobs.id', ondelete='CASCADE'), primary_key=True)
     verdict: Mapped[str] = mapped_column(String(8))  # 'real' | 'fake' | 'hold'
-    score: Mapped[float | None] = mapped_column(Float, default=None)  # S. 판단 보류면 None
+    # 판단 보류 이유 'conflict'(두 축 상충) | 'rppg_anomaly'(rPPG 이상 신호). 보류가 아니면 None. 14주차 추가(db.py _ADDED_COLUMNS)
+    hold_reason: Mapped[str | None] = mapped_column(String(16), default=None)
+    score: Mapped[float | None] = mapped_column(Float, default=None)  # S(표시용 참고 점수, 판정에 쓰지 않음). 판단 보류면 None
     p_model: Mapped[float] = mapped_column(Float)
     p_model_std: Mapped[float] = mapped_column(Float)
     p_rppg: Mapped[float] = mapped_column(Float)

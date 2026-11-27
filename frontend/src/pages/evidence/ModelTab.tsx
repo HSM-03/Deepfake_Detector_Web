@@ -3,7 +3,6 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -28,7 +27,7 @@ export function ModelTab({ evidence, result }: Props) {
   const segments = evidence.model_profile.map((segment) => ({
     ...segment,
     range: `${segment.t_start}~${segment.t_end}`,
-    zone: scoreZone(segment.p, t),
+    zone: scoreZone(segment.p, t.main_fake_min),
   }));
   const fakeCount = segments.filter((s) => s.zone === 'fake').length;
 
@@ -36,10 +35,10 @@ export function ModelTab({ evidence, result }: Props) {
     <ChartCard
       title="구간별 영상 조작 흔적"
       term="메인 모델 프로파일"
-      hint="영상을 구간으로 나눠 각각 조작 확률을 잰 값입니다. 막대가 경계 구간(음영) 위로 올라간 곳이 조작이 의심되는 부분입니다."
+      hint="영상을 구간으로 나눠 각각 조작 확률을 잰 값입니다. 막대가 판정선(점선) 위로 올라간 곳이 조작이 의심되는 부분입니다."
       loading={false}
       height={260}
-      caption={`구간 ${segments.length}개 중 가짜 쪽(${f(t.score_fake_min)} 이상) ${fakeCount}개 · 전체 P_model = ${f(result.p_model)} (프레임 점수 표준편차 ±${f(result.p_model_std)}) · 실선은 전체 P_model`}
+      caption={`구간 ${segments.length}개 중 판정선(${f(t.main_fake_min)}) 이상 ${fakeCount}개 · 전체 P_model = ${f(result.p_model)} (프레임 점수 표준편차 ±${f(result.p_model_std)}) · 실선은 전체 P_model`}
     >
       <div role="img" aria-label={`메인 모델 구간별 조작 확률, 전체 P_model ${f(result.p_model)}`}>
         <ResponsiveContainer width="100%" height={260}>
@@ -47,13 +46,11 @@ export function ModelTab({ evidence, result }: Props) {
             <CartesianGrid vertical={false} stroke={GRID_STROKE} />
             <XAxis dataKey="range" unit="초" tick={AXIS_TICK} stroke={GRID_STROKE} tickLine={false} />
             <YAxis width={44} domain={[0, 1]} ticks={[0, 0.2, 0.4, 0.6, 0.8, 1]} tick={AXIS_TICK} axisLine={false} tickLine={false} />
-            <ReferenceArea y1={t.score_real_max} y2={t.score_fake_min} fill="var(--verdict-hold-bg)" />
-            <ReferenceLine y={t.score_real_max} stroke={THRESHOLD_STROKE} strokeDasharray="4 4" />
-            <ReferenceLine y={t.score_fake_min} stroke={THRESHOLD_STROKE} strokeDasharray="4 4" />
+            <ReferenceLine y={t.main_fake_min} stroke={THRESHOLD_STROKE} strokeDasharray="4 4" />
             <Tooltip
               {...TOOLTIP_STYLE}
               cursor={{ fill: 'var(--color-surface-sunken)' }}
-              formatter={(p: number) => [`${f(p)} · ${ZONE_STYLE[scoreZone(p, t)].label}`, '조작 확률']}
+              formatter={(p: number) => [`${f(p)} · ${ZONE_STYLE[scoreZone(p, t.main_fake_min)].label}`, '조작 확률']}
               labelFormatter={(range: string) => `${range}초 구간`}
             />
             <Bar dataKey="p" barSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false}>
@@ -77,12 +74,16 @@ export function ModelTab({ evidence, result }: Props) {
         </ResponsiveContainer>
       </div>
       <ul className="chart-legend">
-        {(['real', 'boundary', 'fake'] as const).map((zone) => (
+        {(['real', 'fake'] as const).map((zone) => (
           <li key={zone}>
             <span className="chart-legend__swatch" style={{ background: ZONE_STYLE[zone].color }} />
             {ZONE_STYLE[zone].label}
           </li>
         ))}
+        <li>
+          <span className="chart-legend__dash" />
+          메인 모델 판정선 {f(t.main_fake_min)}
+        </li>
       </ul>
     </ChartCard>
   );

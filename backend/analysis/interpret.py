@@ -64,8 +64,8 @@ def _measured_sentence(outcome: FusionOutcome, sqi: float, p_rppg: float, measur
     if measured.get('provisional', True):
         return (f'{found}(신호 품질 SQI {sqi:.2f}). rPPG의 진짜/가짜 점수는 분류기(5단계)를 붙이기 전이라 '
                 '메인 모델 값으로 두어 판정에 영향을 주지 않습니다.')
-    return (f'{found}(신호 품질 SQI {sqi:.2f}). rPPG 분류기는 이 신호를 {_ro(p_rppg)} {_side(p_rppg)} 쪽으로 평가했습니다'
-            f'(반영 비중 w = {outcome.w:.2f}).')
+    return (f'{found}(신호 품질 SQI {sqi:.2f}). rPPG 분류기는 이 신호를 {_ro(p_rppg)} 평가했습니다({_rppg_side(p_rppg)})'
+            '.')
 
 
 def _model_sentence(p_model: float, face_count: int | None, profile: list[dict] | None) -> str:
@@ -84,30 +84,27 @@ def _model_sentence(p_model: float, face_count: int | None, profile: list[dict] 
 def _rppg_sentence(p_rppg: float, sqi: float, mirrors_model: bool) -> str:
     if mirrors_model:
         return 'rPPG 축은 아직 연결 전이라 메인 모델과 같은 값으로 두어 판정에 영향을 주지 않습니다.'
-    side = '가짜' if p_rppg >= 0.5 else '진짜'
-    return f'rPPG 축은 {_ro(p_rppg)} {side} 쪽이며, 신호 품질(SQI)은 {sqi:.2f}입니다.'
+    return f'rPPG 축은 {p_rppg:.2f}({_rppg_side(p_rppg)})이며, 신호 품질(SQI)은 {sqi:.2f}입니다.'
 
 
 def _conclusion(outcome: FusionOutcome, mention_low: bool = True) -> str:
-    real_max, fake_min = settings.SCORE_REAL_MAX, settings.SCORE_FAKE_MIN
+    """결론 문장 — 메인 모델 판정선(P_model)과 rPPG 비대칭 규칙으로 설명한다. S는 판정에 쓰지 않으므로 말하지 않는다"""
+    t = settings.MAIN_FAKE_MIN
+    if outcome.hold_reason == 'rppg_anomaly':
+        return (f'메인 모델은 진짜 쪽(판정선 {t:.2f} 미만)이지만, 신호 품질이 충분한 rPPG가 이상 신호'
+                f'(기준 τ = {settings.RPPG_TAU:.2f} 이상)를 보여 판단을 보류합니다. 메인 모델이 놓친 합성 영상일 수 있어 검토자의 확인이 필요합니다.')
+    if outcome.hold_reason == 'conflict':
+        return (f'메인 모델은 가짜 쪽(판정선 {t:.2f} 이상)이지만, 신호 품질이 충분한 rPPG는 정상 맥박에 가깝게 보아 두 축의 차이'
+                f'({outcome.axis_gap:.2f})가 상충 기준({settings.CONFLICT_GAP:.2f}) 이상입니다. 한쪽으로 단정하지 않고 판단을 보류합니다. '
+                '검토자의 확인이 필요합니다.')
 
-    if outcome.verdict == 'hold':
-        return (f'두 축의 차이({outcome.axis_gap:.2f})가 상충 기준({settings.CONFLICT_GAP:.2f}) 이상이고 신호 품질도 충분해, '
-                '한쪽을 임의로 택하지 않고 판단을 보류합니다. 검토자의 확인이 필요합니다.')
-
-    s = outcome.score
     low = ''
     if outcome.rppg_low_contribution and mention_low:
-        low = (f' 신호 품질이 하한({settings.SQI_MIN:.2f})보다 낮아 rPPG 반영 비중이 작으므로(w = {outcome.w:.2f}) '
-               '메인 모델 중심의 판정입니다.')
-
-    if s >= fake_min:
-        return f'종합 점수 S = {_ro(s)} 가짜 기준({fake_min:.2f}) 이상이라 합성 영상일 가능성이 높습니다.' + low
-    if s <= real_max:
-        return f'종합 점수 S = {_ro(s)} 진짜 기준({real_max:.2f}) 이하라 실제 촬영 영상일 가능성이 높습니다.' + low
-    label = '진짜' if outcome.verdict == 'real' else '가짜'
-    return (f'종합 점수 S = {_ro(s)} 진짜·가짜 기준 사이({real_max:.2f}~{fake_min:.2f})의 경계 구간이라, '
-            f'검증 세트로 정한 규칙에 따라 {label}로 판정했습니다. 확신하기 어려운 결과이니 판정 근거를 함께 확인해 주세요.' + low)
+        low = f' 신호 품질이 하한({settings.SQI_MIN:.2f})보다 낮아 rPPG는 반영하지 않았습니다(메인 모델 판정).'
+    if outcome.verdict == 'fake':
+        return f'메인 모델 점수가 판정선({t:.2f}) 이상이라 합성 영상일 가능성이 높습니다.' + low
+    rppg_ok = '' if outcome.rppg_low_contribution else ' rPPG에서도 이상 신호는 보이지 않았습니다.'
+    return f'메인 모델 점수가 판정선({t:.2f}) 미만이라 실제 촬영 영상일 가능성이 높습니다.' + rppg_ok + low
 
 
 def axis_summary(outcome: FusionOutcome, p_model: float, p_rppg: float, sqi: float, *, rppg_mirrors_model: bool = False,
@@ -125,14 +122,24 @@ def axis_summary(outcome: FusionOutcome, p_model: float, p_rppg: float, sqi: flo
     if rppg_mirrors_model:
         return f'rPPG 축은 아직 연결 전이라 메인 모델과 같은 값({p_model:.2f})으로 두었습니다. {gap}, 판정은 메인 모델 단독 결과와 같습니다.'
     if outcome.rppg_low_contribution:
-        return (f'SQI({sqi:.2f})가 하한({settings.SQI_MIN:.2f}) 미만이라 rPPG 축의 반영 비중이 작습니다(w = {outcome.w:.2f}). '
-                '본 판정은 메인 모델 중심의 결과입니다.')
-    sides = f'메인 모델은 {_side(p_model)} 쪽({p_model:.2f}), rPPG 축은 {_side(p_rppg)} 쪽({p_rppg:.2f})으로 평가했습니다.'
-    if outcome.verdict == 'hold':
+        return (f'SQI({sqi:.2f})가 하한({settings.SQI_MIN:.2f}) 미만이라 rPPG 축을 판정에 반영하지 않았습니다. '
+                '본 판정은 메인 모델 결과입니다.')
+    sides = f'메인 모델은 {_model_side(p_model)}({p_model:.2f}), rPPG 축은 {_rppg_side(p_rppg)}({p_rppg:.2f})입니다.'
+    if outcome.hold_reason == 'rppg_anomaly':
+        return (f'{sides} 메인 모델은 판정선({settings.MAIN_FAKE_MIN:.2f}) 미만이지만 P_rppg가 이상 신호 기준'
+                f'(τ = {settings.RPPG_TAU:.2f}) 이상이고 SQI({sqi:.2f})가 하한({settings.SQI_MIN:.2f})을 넘어 판단 보류로 올렸습니다.')
+    if outcome.hold_reason == 'conflict':
         return (f'{sides} {gap} 상충 기준({settings.CONFLICT_GAP:.2f}) 이상이며 '
                 f'SQI({sqi:.2f})는 하한({settings.SQI_MIN:.2f})을 넘습니다.')
-    return f'{sides} {gap} 상충 기준({settings.CONFLICT_GAP:.2f}) 미만이라 두 축의 평가가 크게 어긋나지 않습니다.'
+    return (f'{sides} rPPG는 판정을 "진짜"로 바꾸지 않고 판단 보류로만 올리는데, 이번에는 보류 조건에 해당하지 않아 '
+            '메인 모델 판정을 따릅니다.')
 
 
-def _side(p: float) -> str:
-    return '가짜' if p >= 0.5 else '진짜'
+def _model_side(p: float) -> str:
+    """메인 모델은 판정선 기준으로 말한다(0.5가 아니다)"""
+    return '판정선 이상, 가짜 쪽' if p >= settings.MAIN_FAKE_MIN else '판정선 미만, 진짜 쪽'
+
+
+def _rppg_side(p: float) -> str:
+    """rPPG는 이상 신호 기준 τ로 말한다 — rPPG는 '진짜' 판정을 만들지 않으므로 '진짜 쪽'이라고 하지 않는다"""
+    return f'이상 신호 기준 τ {settings.RPPG_TAU:.2f} 이상' if p >= settings.RPPG_TAU else f'이상 신호 기준 τ {settings.RPPG_TAU:.2f} 미만'

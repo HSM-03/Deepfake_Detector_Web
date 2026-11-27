@@ -102,13 +102,13 @@ export function computeScores(record: JobRecord, t: ScoredTemplate): Scores {
 function axisText(scenario: ScenarioKey, s: Scores): string {
   const f = (n: number) => n.toFixed(2);
   if (scenario === 'low_sqi') {
-    return `SQI(${f(s.sqi)})가 하한(${f(THRESHOLDS.sqi_min)}) 미만이라 rPPG 축 기여도가 0에 근접합니다(w = ${f(s.w)}). 본 판정은 사실상 메인 모델 단독 결과입니다.`;
+    return `SQI(${f(s.sqi)})가 하한(${f(THRESHOLDS.sqi_min)}) 미만이라 rPPG 축을 판정에 반영하지 않았습니다. 본 판정은 메인 모델 결과입니다.`;
   }
   if (scenario === 'hold') {
-    return `메인 모델은 진짜 쪽(${f(s.p_model)}), rPPG 축은 가짜 쪽(${f(s.p_rppg)})으로 평가했습니다. 축 간 차이 ${f(s.gap)}로 상충 임계(${f(THRESHOLDS.conflict_gap)}) 이상이며 SQI(${f(s.sqi)})는 하한(${f(THRESHOLDS.sqi_min)})을 넘습니다.`;
+    return `메인 모델은 진짜 쪽(${f(s.p_model)}), rPPG 축은 가짜 쪽(${f(s.p_rppg)})으로 평가했습니다. 메인 모델은 판정선(${f(THRESHOLDS.main_fake_min)}) 미만이지만 P_rppg가 이상 신호 기준(τ = ${f(THRESHOLDS.rppg_tau)}) 이상이고 SQI(${f(s.sqi)})가 하한(${f(THRESHOLDS.sqi_min)})을 넘어 판단 보류로 올렸습니다.`;
   }
   const level = scenario === 'fake' ? '높게' : '낮게';
-  return `두 축 모두 조작 가능성을 ${level} 평가했습니다. 축 간 차이 ${f(s.gap)}로 상충 임계(${f(THRESHOLDS.conflict_gap)}) 미만입니다.`;
+  return `두 축 모두 조작 가능성을 ${level} 평가했습니다. rPPG는 판정을 '진짜'로 바꾸지 않고 판단 보류로만 올리는데, 이번에는 보류 조건에 해당하지 않아 메인 모델 판정을 따릅니다.`;
 }
 
 /** 근거 화면(SCR-04)의 '두 축 대조 요약' */
@@ -354,6 +354,7 @@ export function buildResult(record: JobRecord): JobResultResponse | null {
       result_type: 'hold',
       verdict: 'hold',
       score: null,
+      hold_reason: s.p_model >= THRESHOLDS.main_fake_min ? 'conflict' : 'rppg_anomaly',
       axis_gap: s.gap,
       review: record.review,
     };
@@ -364,7 +365,7 @@ export function buildResult(record: JobRecord): JobResultResponse | null {
     ...base,
     ...scored,
     result_type: 'done',
-    verdict: s.score >= THRESHOLDS.score_fake_min ? 'fake' : 'real',
+    verdict: s.p_model >= THRESHOLDS.main_fake_min ? 'fake' : 'real',
     score: s.score,
     rppg_low_contribution: s.sqi < THRESHOLDS.sqi_min,
   };

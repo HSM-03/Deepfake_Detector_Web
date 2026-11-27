@@ -6,8 +6,6 @@ import type { SqiGrade, SqiInfo, Thresholds } from '@/types/api';
 interface Props {
   sqi: SqiInfo;
   thresholds: Thresholds;
-  /** 적용된 rPPG 가중치 */
-  w: number;
   /** SQI가 하한 미만이라 rPPG 기여도가 낮은 건 (경고 표시) */
   low: boolean;
 }
@@ -26,7 +24,7 @@ const COMPONENTS: Array<{ key: keyof SqiInfo['components']; label: string; hint:
  * SCR-03 ③ SQI 카드 — 신호품질지수와 등급, 구성 요소 4개. SQI가 하한 미만이면 "rPPG 미반영" 경고.
  * SQI는 네 항목 중 가장 낮은 값이라(백엔드 analysis/sqi.py), 가장 낮은 항목을 "병목"으로 표시한다(색만이 아니라 글자로)
  */
-export function SqiCard({ sqi, thresholds, w, low }: Props) {
+export function SqiCard({ sqi, thresholds, low }: Props) {
   const f = formatScore;
   const percent = (n: number) => `${n * 100}%`;
   const weakest = COMPONENTS.reduce((min, c) => (sqi.components[c.key] < sqi.components[min.key] ? c : min));
@@ -39,7 +37,7 @@ export function SqiCard({ sqi, thresholds, w, low }: Props) {
         {TERMS.sqi.label} <span className="term">{TERMS.sqi.term}</span>
         <InfoTip label={TERMS.sqi.label}>{TERMS.sqi.help}</InfoTip>
       </h2>
-      <p className="lead">심박 신호를 얼마나 믿을 수 있는지입니다. 하한보다 낮으면 생체신호 축을 거의 반영하지 않습니다.</p>
+      <p className="lead">심박 신호를 얼마나 믿을 수 있는지입니다. 하한보다 낮으면 생체신호 축을 판정에 반영하지 않습니다.</p>
 
       <div className="sqi__head">
         <strong className="sqi__value">{f(sqi.value)}</strong>
@@ -66,7 +64,7 @@ export function SqiCard({ sqi, thresholds, w, low }: Props) {
           <strong>
             <span aria-hidden="true">△ </span>rPPG 미반영(신호 품질 낮음)
           </strong>{' '}
-          — SQI가 하한({f(thresholds.sqi_min)}) 미만이라 rPPG 축 가중치를 줄였습니다(w = {f(w)}). 가장 약한 항목:{' '}
+          — SQI가 하한({f(thresholds.sqi_min)}) 미만이라 rPPG를 판정에 반영하지 않았습니다(메인 모델 판정). 가장 약한 항목:{' '}
           {weakest.label}.
         </p>
       )}

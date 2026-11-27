@@ -18,7 +18,7 @@ export function SqiTab({ result, low }: Props) {
 
   return (
     <div className="evidence-grid">
-      <SqiCard sqi={sqi} thresholds={t} w={w} low={low} />
+      <SqiCard sqi={sqi} thresholds={t} low={low} />
 
       <section className="card stack">
         <h3 className="section-title">

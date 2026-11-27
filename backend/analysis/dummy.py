@@ -88,7 +88,7 @@ SCENARIOS: dict[str, ScoredScenario] = {
         p_model=0.68, p_model_std=0.14, p_rppg=0.35, sqi=0.18,
         sqi_components={'face_pixels': 0.12, 'compression': 0.15, 'illumination': 0.31, 'motion': 0.22},
         roi_bpm={'forehead': 88, 'left_cheek': None, 'right_cheek': 141},
-        interpretation='화질이 낮아 생체신호 축의 신뢰도가 떨어집니다. rPPG 기여도 낮음 — 메인 모델 중심 판정입니다.',
+        interpretation='화질이 낮아 생체신호 축의 신뢰도가 떨어집니다. rPPG 미반영 — 메인 모델 판정입니다.',
         periodicity=0.25, noise=1.4,
         features=_features('88 BPM', [
             (1.1, '1.1 dB', 'bad'), (0.91, '0.91', 'bad'), (26.5, 'σ = 26.5 BPM', 'bad'),

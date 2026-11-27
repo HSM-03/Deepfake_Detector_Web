@@ -4,7 +4,6 @@ import {
   CartesianGrid,
   Cell,
   Customized,
-  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -19,8 +18,8 @@ import type { DoneResult } from '@/types/api';
 
 interface Props {
   /** 점수가 산출된 결과의 공통 필드 (SCR-03·07) */
-  result: Pick<DoneResult, 'p_model' | 'p_rppg' | 'thresholds'> & { p_rppg_provisional?: boolean };
-  /** 종합 점수 S. 판단 보류 건은 null(표시하지 않음) */
+  result: Pick<DoneResult, 'p_model' | 'p_rppg' | 'thresholds' | 'sqi'> & { p_rppg_provisional?: boolean };
+  /** 참고 종합 점수 S. 판단 보류 건은 null(표시하지 않음) */
   score: number | null;
   /** 두 막대 사이 차이를 화살표로 이어 상충 정도를 보여 준다 (SCR-07) */
   gapArrow?: boolean;
@@ -33,6 +32,8 @@ interface Axis {
   term: string;
   value: number;
   zone: ScoreZone;
+  /** 기준선 대비 위치 이름 (예: 판정선 미만) */
+  zoneLabel: string;
   /** 위치 대신 보여 줄 짧은 설명 (예: P_rppg가 임시 값일 때) */
   note?: string;
 }
@@ -45,7 +46,7 @@ function AxisTick({ x, y, axis }: { x: number; y: number; axis: Axis }) {
         {axis.name} {formatScore(axis.value)}
       </tspan>
       <tspan x={x} dy="1.45em" fontSize={12} fill="var(--color-text-muted)">
-        {axis.term} · {axis.note ?? ZONE_STYLE[axis.zone].label}
+        {axis.term} · {axis.note ?? axis.zoneLabel}
       </tspan>
     </text>
   );
@@ -78,26 +79,56 @@ function GapArrow({ xAxisMap, offset, from, to, label }: ChartGeometry & { from:
 }
 
 /**
- * SCR-03 ② 두 판별 축 점수 — P_model·P_rppg를 같은 0~1 막대로 나열하고
- * 경계 구간(점선), 축 간 차이와 상충 임계를 같이 보여 준다. SCR-07에서도 쓴다.
+ * SCR-03 ② 두 판별 축 점수 — P_model·P_rppg를 같은 0~1 막대로 나열한다.
+ * P_model은 메인 모델 판정선, P_rppg는 rPPG 이상 신호 기준 τ와 비교해 색을 칠하고, 지금 적용된 보류 규칙을 아래에 적는다. SCR-07에서도 쓴다.
  */
 export function AxisScores({ result, score, gapArrow = false }: Props) {
-  const { p_model, p_rppg, thresholds: t } = result;
+  const { p_model, p_rppg, sqi, thresholds: t } = result;
   const f = formatScore;
   const gap = Math.abs(p_model - p_rppg);
-  const conflict = gap >= t.conflict_gap;
+  const mainFake = p_model >= t.main_fake_min;
+  const reliable = sqi.value >= t.sqi_min;
+  const modelZone = scoreZone(p_model, t.main_fake_min);
+  const rppgZone = scoreZone(p_rppg, t.rppg_tau);
 
   const axes: Axis[] = [
-    { name: TERMS.pModel.label, term: TERMS.pModel.term, value: p_model, zone: scoreZone(p_model, t) },
+    {
+      name: TERMS.pModel.label,
+      term: TERMS.pModel.term,
+      value: p_model,
+      zone: modelZone,
+      zoneLabel: mainFake ? '판정선 이상 · 가짜 쪽' : '판정선 미만 · 진짜 쪽',
+    },
     {
       name: TERMS.pRppg.label,
       term: TERMS.pRppg.term,
       value: p_rppg,
-      zone: scoreZone(p_rppg, t),
+      zone: rppgZone,
+      zoneLabel: rppgZone === 'fake' ? 'τ 이상 · 이상 신호' : 'τ 미만 · 이상 신호 아님',
       note: result.p_rppg_provisional ? '임시: 메인 모델 값' : undefined,
     },
   ];
-  const summary = axes.map((axis) => `${axis.name} ${f(axis.value)} ${ZONE_STYLE[axis.zone].label}`).join(', ');
+  const summary = axes.map((axis) => `${axis.name} ${f(axis.value)} ${axis.zoneLabel}`).join(', ');
+
+  // 지금 적용된 규칙 (rPPG는 '진짜' 판정을 만들지 않고 보류로만 올린다)
+  let rule: { warn: boolean; title: string; detail: string };
+  if (!reliable) {
+    rule = { warn: false, title: 'rPPG 미반영 — 메인 모델 판정을 따릅니다.', detail: `SQI ${f(sqi.value)} < 하한 ${f(t.sqi_min)}` };
+  } else if (mainFake) {
+    const conflict = gap >= t.conflict_gap;
+    rule = {
+      warn: conflict,
+      title: conflict ? '메인 모델은 가짜 쪽인데 rPPG는 정상에 가까워 두 축이 상충합니다.' : '두 축의 판단이 상충하지 않습니다.',
+      detail: `축 간 차이 |P_model − P_rppg| = ${f(gap)} ${conflict ? '≥' : '<'} 상충 임계 ${f(t.conflict_gap)}`,
+    };
+  } else {
+    const anomaly = p_rppg >= t.rppg_tau;
+    rule = {
+      warn: anomaly,
+      title: anomaly ? '메인 모델은 진짜 쪽인데 rPPG가 이상 신호를 보였습니다.' : 'rPPG에서도 이상 신호가 보이지 않습니다.',
+      detail: `P_rppg ${f(p_rppg)} ${anomaly ? '≥' : '<'} 이상 신호 기준 τ ${f(t.rppg_tau)}`,
+    };
+  }
 
   return (
     <section className="card stack">
@@ -120,20 +151,21 @@ export function AxisScores({ result, score, gapArrow = false }: Props) {
             <YAxis
               type="category"
               dataKey="name"
-              width={168}
+              width={196}
               tick={({ x, y, index }: { x: number; y: number; index: number }) => (
                 <AxisTick x={x} y={y} axis={axes[index]} />
               )}
               axisLine={false}
               tickLine={false}
             />
-            <ReferenceArea x1={t.score_real_max} x2={t.score_fake_min} fill="var(--verdict-hold-bg)" />
-            <ReferenceLine x={t.score_real_max} stroke={THRESHOLD_STROKE} strokeDasharray="4 4" />
-            <ReferenceLine x={t.score_fake_min} stroke={THRESHOLD_STROKE} strokeDasharray="4 4" />
+            <ReferenceLine x={t.main_fake_min} stroke={THRESHOLD_STROKE} strokeDasharray="4 4"
+              label={{ value: '판정선', position: 'insideBottomRight', fontSize: 11.5, fill: 'var(--color-text-muted)' }} />
+            <ReferenceLine x={t.rppg_tau} stroke={THRESHOLD_STROKE} strokeDasharray="1 3"
+              label={{ value: 'τ', position: 'insideBottomLeft', fontSize: 11.5, fill: 'var(--color-text-muted)' }} />
             <Tooltip
               {...TOOLTIP_STYLE}
               cursor={{ fill: 'var(--color-surface-sunken)' }}
-              formatter={(v: number) => [`${f(v)} · ${ZONE_STYLE[scoreZone(v, t)].label}`, '점수']}
+              formatter={(v: number) => [f(v), '점수']}
             />
             <Bar dataKey="value" barSize={20} radius={[0, 4, 4, 0]} isAnimationActive={false}>
               {axes.map((axis) => (
@@ -145,7 +177,7 @@ export function AxisScores({ result, score, gapArrow = false }: Props) {
                 x={score}
                 stroke="var(--color-text)"
                 strokeWidth={2}
-                label={{ value: `S ${f(score)}`, position: 'top', fontSize: 12.5, fontWeight: 700, fill: 'var(--color-text)' }}
+                label={{ value: `S(참고) ${f(score)}`, position: 'top', fontSize: 12.5, fontWeight: 700, fill: 'var(--color-text)' }}
               />
             )}
             {gapArrow && (
@@ -168,25 +200,26 @@ export function AxisScores({ result, score, gapArrow = false }: Props) {
         ))}
         <li>
           <span className="chart-legend__dash" />
-          경계선 {f(t.score_real_max)} · {f(t.score_fake_min)}
+          메인 모델 판정선 {f(t.main_fake_min)}
+        </li>
+        <li>
+          <span className="chart-legend__dash chart-legend__dash--dotted" />
+          rPPG 이상 신호 기준 τ {f(t.rppg_tau)}
         </li>
         {score !== null && (
           <li>
             <span className="chart-legend__line" />
-            종합 점수 S
+            참고 종합 점수 S
           </li>
         )}
       </ul>
 
-      <p className={conflict ? 'callout callout--warn' : 'callout callout--ok'}>
+      <p className={rule.warn ? 'callout callout--warn' : 'callout callout--ok'}>
         <span className="callout__icon" aria-hidden="true">
-          {conflict ? '△' : '✓'}
+          {rule.warn ? '△' : '✓'}
         </span>
         <span>
-          <strong>{conflict ? '두 축의 판단이 크게 다릅니다.' : '두 축의 판단이 상충하지 않습니다.'}</strong>{' '}
-          <span className="callout__detail">
-            축 간 차이 |P_model − P_rppg| = {f(gap)} {conflict ? '≥' : '<'} 상충 임계 {f(t.conflict_gap)}
-          </span>
+          <strong>{rule.title}</strong> <span className="callout__detail">{rule.detail}</span>
         </span>
       </p>
     </section>

@@ -1,4 +1,4 @@
-import type { JobListItem, Review, ReviewState, Thresholds, VerdictKind } from '@/types/api';
+import type { HoldReason, JobListItem, Review, ReviewState, VerdictKind } from '@/types/api';
 
 /**
  * 판정 표기 규격 (화면설계서 1장 공통 규격).
@@ -26,14 +26,18 @@ export function reviewStateOf(review: Pick<Review, 'decision'> | null): Exclude<
   return review.decision === 'needs_more_review' ? 'needs_more_review' : 'reviewed';
 }
 
-/** 0~1 점수(S, P_model, P_rppg)가 놓인 구간: 진짜 기준 이하 / 경계 구간 / 가짜 기준 이상 */
-export type ScoreZone = 'real' | 'boundary' | 'fake';
+/** 0~1 점수가 기준선의 어느 쪽인지: P_model은 메인 모델 판정선(main_fake_min), P_rppg는 이상 신호 기준(rppg_tau) */
+export type ScoreZone = 'real' | 'fake';
 
-export function scoreZone(value: number, thresholds: Thresholds): ScoreZone {
-  if (value <= thresholds.score_real_max) return 'real';
-  if (value >= thresholds.score_fake_min) return 'fake';
-  return 'boundary';
+export function scoreZone(value: number, line: number): ScoreZone {
+  return value >= line ? 'fake' : 'real';
 }
+
+/** 판단 보류 이유 표기 */
+export const HOLD_REASON_META: Record<HoldReason, { label: string; summary: string }> = {
+  conflict: { label: '두 축 상충', summary: '메인 모델은 가짜 쪽인데 rPPG는 정상 맥박에 가깝게 봤습니다' },
+  rppg_anomaly: { label: 'rPPG 이상 신호', summary: '메인 모델은 진짜 쪽인데 rPPG가 이상 신호를 보였습니다' },
+};
 
 /** 이력 행 → 판정 표시 종류 */
 export function verdictKindOf(item: Pick<JobListItem, 'verdict' | 'state'>): VerdictKind {

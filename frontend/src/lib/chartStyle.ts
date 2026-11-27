@@ -15,9 +15,8 @@ export const THRESHOLD_STROKE = 'var(--color-text-muted)';
 
 /** 점수 구간별 채움색과 이름. 색만으로 구분하지 않도록 이름을 같이 쓴다 */
 export const ZONE_STYLE: Record<ScoreZone, { label: string; color: string }> = {
-  real: { label: '진짜 쪽', color: 'var(--verdict-real-fill)' },
-  boundary: { label: '경계 구간', color: 'var(--verdict-hold-fill)' },
-  fake: { label: '가짜 쪽', color: 'var(--verdict-fake-fill)' },
+  real: { label: '기준선 아래(진짜 쪽)', color: 'var(--verdict-real-fill)' },
+  fake: { label: '기준선 이상(가짜 쪽)', color: 'var(--verdict-fake-fill)' },
 };
 
 export const TOOLTIP_STYLE = {

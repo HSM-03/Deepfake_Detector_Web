@@ -28,6 +28,7 @@ INDEX = OUT / 'index.jsonl'
 CACHE = OUT / 'compare_features.jsonl'
 SPLIT = Path('/app/out/stage5/ffpp_split.json')
 RESULT = OUT / 'task3_result.json'
+MODEL_OUT = OUT / 'p_rppg_region_model.json'  # ①만으로 학습한 새 특징 모델(analysis/p_rppg_model.json과 같은 형식)
 BASE = list(rppg_features.FEATURE_KEYS)
 NEW = list(compare.FEATURE_KEYS)
 SETS = {'base6': BASE, 'new2': NEW, 'comb8': BASE + NEW}
@@ -121,6 +122,20 @@ def auc(real, fake):
     return float(((d > 0) + 0.5 * (d == 0)).mean())
 
 
+def export(model, names: list[str], c: float, cv: float, n_pairs: dict) -> dict:
+    """학습된 파이프라인(중앙값 채우기 → 표준화 → 로지스틱 회귀)을 analysis/p_rppg.py가 읽는 숫자로 바꾼다"""
+    imputer, scaler, lr = (model.named_steps[k] for k in ('simpleimputer', 'standardscaler', 'logisticregression'))
+    return {
+        'kind': 'logistic_regression', 'features': names,
+        'impute_median': [float(v) for v in imputer.statistics_],
+        'scale_mean': [float(v) for v in scaler.mean_], 'scale_std': [float(v) for v in scaler.scale_],
+        'coef': [float(v) for v in lr.coef_[0]], 'intercept': float(lr.intercept_[0]),
+        'C': c, 'cv_auc': cv, 'trained_pairs': n_pairs,
+        'data': 'FaceForensics++ raw(c0) ① 학습 쌍(docs/stage5/ffpp_split.json train_old25 + train_new) × Deepfakes·FaceSwap, 사전 등록 7절',
+        'note': '특징 이름 중 inner_outer_*는 rppg_region.compare(부위별 신호)에서 계산한다',
+    }
+
+
 def main() -> int:
     import sys
     train_only = '--train-only' in sys.argv
@@ -147,6 +162,10 @@ def main() -> int:
         print(f'  {name:<6} C={c:<5} 교차검증 AUC {scores[c]:.3f}')
     chosen = max(('new2', 'comb8'), key=lambda n: cvs[n]['cv_auc'])
     print(f'→ 새 특징 모델: {chosen} (학습 쌍 교차검증으로 선택, ②를 보기 전)')
+    n_pairs = {m: len(train[m][1]) // 2 for m in TRAIN_M}
+    MODEL_OUT.write_text(json.dumps(export(models[chosen], SETS[chosen], cvs[chosen]['C'], cvs[chosen]['cv_auc'], n_pairs),
+                                    ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    print(f'저장: {MODEL_OUT}')
     if train_only:
         return 0
 

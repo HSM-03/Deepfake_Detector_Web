@@ -121,19 +121,26 @@ export interface SqiInfo {
   };
 }
 
-/** 판정에 적용된 임계값. 값은 모두 예시이며 성능 평가 단계에서 확정한다. */
+/**
+ * 판정에 적용된 임계값 (rPPG 비대칭 규칙, docs/rppg-region-preregistration.md 3절).
+ * 메인 모델 판정: P_model ≥ main_fake_min → 가짜, 아니면 진짜. rPPG는 '진짜' 판정을 만들지 않고, SQI ≥ sqi_min일 때만 판단 보류로 올린다:
+ * 메인 진짜 + P_rppg ≥ rppg_tau → 보류(rPPG 이상 신호) / 메인 가짜 + |P_model − P_rppg| ≥ conflict_gap → 보류(두 축 상충).
+ */
 export interface Thresholds {
-  /** S가 이 값 이하면 진짜 */
-  score_real_max: number;
-  /** S가 이 값 이상이면 가짜 */
-  score_fake_min: number;
-  /** |P_model − P_rppg|가 이 값 이상이면 상충 */
+  /** 메인 모델 판정선: P_model이 이 값 이상이면 가짜 */
+  main_fake_min: number;
+  /** rPPG 이상 신호 기준 τ: 메인 모델이 진짜여도 P_rppg가 이 값 이상이면 판단 보류 */
+  rppg_tau: number;
+  /** |P_model − P_rppg|가 이 값 이상이면 상충 (메인 모델 가짜일 때 판단 보류) */
   conflict_gap: number;
-  /** SQI 하한. 미만이면 rPPG 기여도 낮음 경고 */
+  /** SQI 하한. 미만이면 rPPG 미반영 */
   sqi_min: number;
-  /** w = alpha · SQI */
+  /** w = alpha · SQI (참고 점수 S에만 쓴다) */
   alpha: number;
 }
+
+/** 판단 보류 이유: 두 축 상충(메인 가짜 + rPPG 정상) / rPPG 이상 신호(메인 진짜 + rPPG 이상) */
+export type HoldReason = 'conflict' | 'rppg_anomaly';
 
 /** ROI별 추정 심박(BPM). 추정 실패 시 null */
 export type RoiBpm = Record<RoiKey, number | null>;
@@ -159,7 +166,7 @@ interface ScoredFields {
    * 종합 점수 S도 사실상 메인 모델 단독 값이다 — 화면에 "분류기 미적용"을 표시한다
    */
   p_rppg_provisional: boolean;
-  /** 적용된 rPPG 가중치. S = (1 − w)·P_model + w·P_rppg */
+  /** 참고 점수 S의 rPPG 가중치. S = (1 − w)·P_model + w·P_rppg (판정에는 쓰지 않는다) */
   w: number;
   sqi: SqiInfo;
   roi_bpm: RoiBpm;
@@ -172,9 +179,9 @@ interface ScoredFields {
 export interface DoneResult extends ResultBase, ScoredFields {
   result_type: 'done';
   verdict: 'real' | 'fake';
-  /** 종합 점수 S */
+  /** 종합 점수 S — 화면 표시용 참고 점수(판정은 P_model 판정선과 rPPG 보류 규칙으로 낸다) */
   score: number;
-  /** SQI < sqi_min → 'rPPG 미반영(신호 품질 낮음) — 메인 모델 중심 판정' 표기 */
+  /** SQI < sqi_min → 'rPPG 미반영(신호 품질 낮음) — 메인 모델 판정' 표기 */
   rppg_low_contribution: boolean;
 }
 
@@ -184,6 +191,8 @@ export interface HoldResult extends ResultBase, ScoredFields {
   verdict: 'hold';
   /** 보류 건은 S를 표시하지 않는다('—') */
   score: null;
+  /** 판단 보류 이유 */
+  hold_reason: HoldReason;
   /** |P_model − P_rppg| */
   axis_gap: number;
   /** 검토자 최종 판단. 아직 기록 전이면 null */

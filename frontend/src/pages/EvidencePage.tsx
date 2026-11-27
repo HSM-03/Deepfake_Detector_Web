@@ -115,8 +115,8 @@ function EvidenceView({ result }: { result: DoneResult | HoldResult }) {
           <strong>
             <span aria-hidden="true">△ </span>rPPG 미반영(신호 품질 낮음)
           </strong>{' '}
-          — SQI가 하한보다 낮아 rPPG 축 가중치를 줄였습니다(w = {evidence.axis_summary.w.toFixed(2)}). 본 판정은 사실상 메인
-          모델 단독 결과입니다. 원인은 SQI 탭에서 볼 수 있습니다.
+          — SQI가 하한보다 낮아 rPPG를 판정에 반영하지 않았습니다. 본 판정은 메인 모델 결과입니다. 원인은 SQI 탭에서 볼 수
+          있습니다.
         </p>
       )}
 
