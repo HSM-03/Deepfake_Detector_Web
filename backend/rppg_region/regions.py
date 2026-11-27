@@ -133,10 +133,11 @@ class RegionTraces:
     pixels: dict[str, np.ndarray]
 
 
-def extract(path: Path, meta: VideoMeta | None = None, max_frames: int | None = None, preview=None) -> RegionTraces:
+def extract(path: Path, meta: VideoMeta | None = None, max_frames: int | None = None, preview=None,
+            on_progress=None) -> RegionTraces:
     meta = meta or read_video_meta(path)
     collector = _Collector(preview=preview)
-    service = rppg.extract_traces(path, meta, frame_hook=collector, max_frames=max_frames)
+    service = rppg.extract_traces(path, meta, on_progress=on_progress, frame_hook=collector, max_frames=max_frames)
     rgb, pixels = {}, {}
     for key in REGION_KEYS:
         s = np.array(collector.sums[key], dtype=np.float64).reshape(-1, 3)
@@ -148,6 +149,12 @@ def extract(path: Path, meta: VideoMeta | None = None, max_frames: int | None = 
 
 def save_npz(traces: RegionTraces, path: Path) -> None:
     """맥박 지도(부위 × 시간)를 만들 수 있는 원자료. 얼굴 이미지는 저장하지 않는다"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, **as_arrays(traces))
+
+
+def as_arrays(traces: RegionTraces) -> dict[str, np.ndarray]:
+    """save_npz·load_npz와 같은 형식의 dict (서비스는 파일로 저장하지 않고 compare.compute에 바로 넘긴다)"""
     s = traces.service
     arrays = {'fps': np.float64(s.fps), 'tracked': s.tracked, 'background_luma': s.background.astype(np.float32)}
     for key, value in {**s.rgb, **traces.rgb}.items():
@@ -156,8 +163,7 @@ def save_npz(traces: RegionTraces, path: Path) -> None:
         arrays[f'pixels_{key}'] = value.astype(np.int32)
     for key, value in s.geometry.items():
         arrays[f'geom_{key}'] = value.astype(np.float32)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, **arrays)
+    return arrays
 
 
 def load_npz(path: Path) -> dict[str, np.ndarray]:

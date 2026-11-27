@@ -20,6 +20,8 @@ from pathlib import Path
 from analysis import dummy, fusion, interpret, p_rppg as p_rppg_classifier, rppg_evidence, rppg_features, sqi
 from analysis import rppg as rppg_signal
 from analysis.stream_info import stream_info
+from rppg_region import compare as region_compare
+from rppg_region import regions as region_signals
 from analysis import settings as analysis_settings
 from analysis.video_meta import VideoMeta, read_video_meta
 
@@ -242,8 +244,16 @@ def _real_rppg_stage(job: Job, tracker: Tracker, main: dummy.MainModelValues) ->
     max_frames = int(round(analysis_settings.RPPG_MAX_ANALYSIS_SEC * meta.fps)) if meta.fps else None
     truncated = bool(max_frames and meta.frame_count > max_frames)
     analyzed_sec = min(meta.duration_sec or 0.0, analysis_settings.RPPG_MAX_ANALYSIS_SEC)
-    traces = rppg_signal.extract_traces(path, meta, on_progress=lambda r: tracker.set('rppg', min(95, int(r * 95))),
-                                        max_frames=max_frames)
+    progress = lambda r: tracker.set('rppg', min(95, int(r * 95)))  # noqa: E731
+    # 분류기가 부위 간 비교 특징(rPPG 개선, rppg_region.compare)을 쓰면 같은 추적에서 부위별 신호도 함께 잰다
+    classifier = p_rppg_classifier.load_model()
+    region_values = {}
+    if any(name in region_compare.FEATURE_KEYS for name in classifier['features']):
+        region_traces = region_signals.extract(path, meta, max_frames=max_frames, on_progress=progress)
+        traces = region_traces.service
+        region_values = region_compare.compute(region_signals.as_arrays(region_traces))
+    else:
+        traces = rppg_signal.extract_traces(path, meta, on_progress=progress, max_frames=max_frames)
     features = rppg_features.compute(traces)
     quality = sqi.compute(traces, meta.codec, stream_info(path, meta))
     tracker.set('rppg', 100)
@@ -254,9 +264,12 @@ def _real_rppg_stage(job: Job, tracker: Tracker, main: dummy.MainModelValues) ->
                         f' (가장 약한 항목: {weakest}), 얼굴 추적 {traces.tracked_rate:.0%}'
                         + (f', 영상 {meta.duration_sec:.0f}초 중 앞 {analyzed_sec:.0f}초 분석' if truncated else ''))
     provisional = analysis_settings.USE_DUMMY_P_RPPG
-    p_rppg = main.p_model if provisional else p_rppg_classifier.p_rppg(features.values)
+    values = {**features.values, **{k: (float('nan') if v is None else float(v)) for k, v in region_values.items()}}
+    p_rppg = main.p_model if provisional else p_rppg_classifier.p_rppg(values, classifier)
     if not provisional:
-        tracker.log('rppg', f'P_rppg 분류기 — {p_rppg:.2f} ({"가짜" if p_rppg >= 0.5 else "진짜"} 쪽)')
+        tau = analysis_settings.RPPG_TAU
+        tracker.log('rppg', f'P_rppg 분류기(특징 {len(classifier["features"])}개) — {p_rppg:.2f} '
+                            f'(이상 신호 기준 τ {tau:.2f} {"이상" if p_rppg >= tau else "미만"})')
     roi_bpm = {k: None if b is None else round(float(b), 1) for k, b in features.roi_bpm.items()}
     profile = main.profile or []
 
