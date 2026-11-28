@@ -62,8 +62,13 @@ def process(path: Path, key: dict, npz_path: Path, preview: int) -> dict:
                              preview=_preview_saver(npz_path.stem if key['source'] != 'ffpp' else f'{key["manipulation"] or "original"}_{npz_path.stem}', preview, total))
     regions.save_npz(traces, npz_path)
     s = traces.service
-    features = rppg_features.compute(s)
-    quality = sqi.compute(s, meta.codec, stream_info(path, meta))
+    try:
+        features = rppg_features.compute(s)
+        quality = sqi.compute(s, meta.codec, stream_info(path, meta))
+    except ValueError:  # 추적된 프레임이 너무 적어 필터를 쓸 수 없음 — 서비스에서는 '분석 불가', 여기서는 제외 대상으로 기록
+        return {**key, 'error': '맥박 신호가 너무 짧음(얼굴 추적 부족)', 'duration_sec': round(meta.duration_sec, 2),
+                'tracked_rate': round(s.tracked_rate, 4),  # npz는 남지만 기록에 적지 않는다(비교 특징 계산에서 빠지게)
+                'extracted_at': datetime.now(timezone.utc).isoformat(timespec='seconds')}
     tracked = s.tracked
     return {
         **key,

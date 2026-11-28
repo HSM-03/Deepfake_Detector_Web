@@ -67,9 +67,13 @@ def analyze(model, item: dict) -> dict:
     traces = regions.extract(path, meta, max_frames=max_frames)
     npz = OUT / 'signals' / (item['video'].replace('/', '__').rsplit('.', 1)[0] + '.npz')
     regions.save_npz(traces, npz)
-    features = rppg_features.compute(traces.service)
-    quality = sqi.compute(traces.service, meta.codec, stream_info(path, meta))
-    region_values = compare.compute(regions.load_npz(npz))
+    try:
+        features = rppg_features.compute(traces.service)
+        quality = sqi.compute(traces.service, meta.codec, stream_info(path, meta))
+        region_values = compare.compute(regions.load_npz(npz))
+    except ValueError:  # 추적된 프레임이 너무 적어 필터를 쓸 수 없음 — 서비스도 이 경우 '분석 불가'(예상하지 못한 오류)로 끝난다
+        return {**row, 'p_model': round(result.p_model, 4), 'tracked_rate': round(traces.service.tracked_rate, 4),
+                'failed': 'rPPG 계산 불가(얼굴 추적 부족)'}
 
     def clean(v):
         return None if v is None or (isinstance(v, float) and v != v) else float(v)
