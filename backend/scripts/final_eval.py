@@ -5,12 +5,12 @@
   python -m scripts.final_eval report    고정된 설정(settings.py·p_rppg_model.json)으로 판정을 내고 지표를 계산한다
 
 - 대상: Celeb-DF 평가 세트 List_of_testing_videos.txt 518편(첫 칸 1 = 진짜, 0 = 가짜) + 팀원 영상(out/team_videos/, 모두 진짜).
-  팀원 영상 파일 이름은 p1_still_webcam.mp4처럼 '사람_상황_기기'(사람별로 나눠 보고).
+  팀원 영상 파일 이름은 p1_webcam_still.mp4처럼 '사람_…'(첫 '_' 앞이 사람, 사람별로 나눠 보고).
 - 분석은 서비스와 같은 함수: 메인 모델(analysis.main_model), 얼굴 추적·부위별 신호(rppg_region.regions — 서비스 추적과 같은 값),
   특징 6개·SQI(서비스 함수), 부위 간 비교 특징(rppg_region.compare), 판정(analysis.fusion.fuse).
   얼굴 검출률이 기준 미만이면 서비스처럼 '분석 불가'로 세고 지표에서는 뺀다(개수 보고).
 - 지표(사전 등록 1·2절): 진짜 오판율(진짜 → 가짜·보류), 가짜 놓침률(가짜 → 진짜), 보류 비율 — 편수와 윌슨 95% 신뢰구간.
-  메인 모델 단독(판정선만) vs 최종 규칙. 참고: AUC(P_model, P_rppg, S, 고정 가중치 S), SQI 구간별, 메인 진짜 → 보류로 올린 가짜·진짜 수.
+  메인 모델 단독(판정선만) vs 최종 규칙. 참고 판정선 0.4·0.5·0.6도 같은 표로(주 결과는 0.7, 변경 기록 2026-11-29). 참고: AUC(P_model, P_rppg, S, 고정 가중치 S), SQI 구간별, 메인 진짜 → 보류로 올린 가짜·진짜 수.
 - 평가 뒤에는 설정을 바꿔 다시 평가하지 않는다.
 """
 import argparse
@@ -28,6 +28,7 @@ from scripts.rederive_baseline import wilson
 
 OUT = Path('/app/out/final_eval')
 RAW = OUT / 'raw.jsonl'
+REFERENCE_LINES = (0.4, 0.5, 0.6)  # 참고로만 보고하는 메인 판정선(주 결과는 settings.MAIN_FAKE_MIN = 0.7)
 REPORT = OUT / 'report.json'
 TEAM_DIR = Path('/app/out/team_videos')
 VIDEO_EXT = {'.mp4', '.mov', '.webm', '.mkv', '.avi', '.m4v'}
@@ -138,6 +139,16 @@ def report() -> int:
         o = fusion.fuse(r['p_model'], r['p_rppg'], r['sqi']['value'])
         r['main_verdict'], r['verdict'], r['hold_reason'], r['score'] = o.main_verdict, o.verdict, o.hold_reason, o.score
         r['score_fixed_w'] = (1 - settings.ALPHA) * r['p_model'] + settings.ALPHA * r['p_rppg']
+    # 참고 판정선(사전 등록 변경 기록 2026-11-29, ④를 열기 전): 메인 판정선만 바꾸고 τ·상충·SQI 하한은 그대로
+    fixed_line = settings.MAIN_FAKE_MIN
+    try:
+        for t in REFERENCE_LINES:
+            settings.MAIN_FAKE_MIN = t
+            for r in ok:
+                o = fusion.fuse(r['p_model'], r['p_rppg'], r['sqi']['value'])
+                r[f'ref_{t}'] = (o.main_verdict, o.verdict)
+    finally:
+        settings.MAIN_FAKE_MIN = fixed_line
 
     def block(sub: list[dict]) -> dict:
         if not sub:
@@ -158,6 +169,8 @@ def report() -> int:
                     'p_rppg_sqi_ok': auc(np.array([r['p_rppg'] for r in sub])[reliable], ya[reliable]),
                     'score_sqi_weighted': auc(np.array([r['score'] for r in sub]), ya),
                     'score_fixed_w': auc(np.array([r['score_fixed_w'] for r in sub]), ya)},
+            'reference_lines': {str(t): {'main_only': rates([r[f'ref_{t}'][0] for r in sub], y),
+                                         'final_rule': rates([r[f'ref_{t}'][1] for r in sub], y)} for t in REFERENCE_LINES},
         }
 
     cel = [r for r in ok if r['source'] == 'celebdf']
@@ -192,6 +205,10 @@ def report() -> int:
         print(f'  rPPG 이상 신호로 보류: 가짜 {b["raised_to_hold"]["fake"]} / 진짜 {b["raised_to_hold"]["real"]}, '
               f'상충 보류: 가짜 {b["conflict_hold"]["fake"]} / 진짜 {b["conflict_hold"]["real"]}')
         print(f'  AUC {b["auc"]}')
+        for t, m in b['reference_lines'].items():
+            print(f'  (참고 판정선 {t})')
+            line('메인 단독', m['main_only'])
+            line('최종 규칙', m['final_rule'])
     for t in result['team_videos']:
         print(f'  {t["video"]:<32} P_model {t["p_model"]:.2f} P_rppg {t["p_rppg"]:.2f} SQI {t["sqi"]:.2f} → 메인 {t["main_verdict"]} / 최종 {t["verdict"]}')
     print(f'\n저장: {REPORT}')
