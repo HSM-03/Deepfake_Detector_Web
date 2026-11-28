@@ -44,7 +44,7 @@ MIN_DURATION_SEC = 10.0
 # S = (1 − w)·P_model + w·P_rppg (w = α·SQI)는 판정에 쓰지 않고 화면 표시용으로만 계산한다(상세제안서 대비 설계 변경).
 # 프론트엔드 목(frontend/src/mocks/scenarios.ts)과 같은 값이다
 MAIN_FAKE_MIN = 0.7  # 메인 모델 판정선 (작업 1, 2026-11-26)
-RPPG_TAU = 0.6  # rPPG 이상 신호 기준 τ — 작업 3 뒤 scripts/region_final_rule.py로 정한다(사전 등록 변경 기록 2026-11-27). 지금은 자리 값
+RPPG_TAU = 0.5462  # rPPG 이상 신호 기준 τ — scripts/region_final_rule.py로 결정(2026-11-28: 작업 3 멈춤 → ①로 다시 학습한 특징 6개 모델, ② 진짜 96편 P_rppg 90번째 백분위수)
 ALPHA = 0.5  # w = α·SQI (표시용 S에만 쓴다)
 CONFLICT_GAP = 0.4  # |P_model − P_rppg|가 이 값 이상이면 두 축이 상충
 SQI_MIN = 0.5  # SQI 하한. 미만이면 'rPPG 미반영'

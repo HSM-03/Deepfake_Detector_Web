@@ -18,7 +18,7 @@ export type ScenarioKey = 'real' | 'fake' | 'hold' | 'failed' | 'low_sqi';
 /** 판정 임계값 — 백엔드 analysis/settings.py와 같은 값(rPPG 비대칭 규칙). τ는 작업 3 뒤 확정 */
 export const THRESHOLDS: Thresholds = {
   main_fake_min: 0.7,
-  rppg_tau: 0.6,
+  rppg_tau: 0.5462,
   conflict_gap: 0.4,
   sqi_min: 0.5,
   alpha: 0.5,
@@ -135,7 +135,7 @@ export const SCENARIOS: Record<ScenarioKey, ScenarioTemplate> = {
     sqi_components: { face_pixels: 0.9, compression: 0.74, illumination: 0.81, motion: 0.72 },
     roi_bpm: { forehead: 58, left_cheek: 104, right_cheek: 131 },
     interpretation:
-      '메인 모델은 진짜 쪽(판정선 0.70 미만)이지만, 신호 품질이 충분한 rPPG가 이상 신호(기준 τ = 0.60 이상)를 보여 판단을 보류합니다. 메인 모델이 놓친 합성 영상일 수 있어 검토자의 확인이 필요합니다.',
+      '메인 모델은 진짜 쪽(판정선 0.70 미만)이지만, 신호 품질이 충분한 rPPG가 이상 신호(기준 τ = 0.55 이상)를 보여 판단을 보류합니다. 메인 모델이 놓친 합성 영상일 수 있어 검토자의 확인이 필요합니다.',
     periodicity: 0.18,
     noise: 0.8,
     features: [

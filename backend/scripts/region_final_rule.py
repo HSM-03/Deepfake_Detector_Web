@@ -4,7 +4,8 @@ rPPG 개선 — τ 결정과 판정 기준선 재계산 (docs/rppg-region-prereg
   python -m scripts.region_final_rule      (먼저 scripts.region_task3 전체 실행 → task3_result.json)
 
 1. 쓰는 P_rppg: 작업 3 결과가 계속이면 새 특징 모델(out/rppg_region/p_rppg_region_model.json, ①만으로 학습),
-   멈춤이면 지금 서비스 모델(analysis/p_rppg_model.json).
+   멈춤이면 ①로 다시 학습한 기존 특징 6개 모델(out/rppg_region/p_rppg_base6_model.json).
+   (처음 등록은 '지금 서비스 모델'이었으나 ②에서 서비스 모델의 방향이 반대로 나와 바꿨다 — 사전 등록 변경 기록 2026-11-28)
 2. τ = ② 진짜 영상(5단계 시험 쌍의 진짜, 제외 규칙 적용) 중 SQI ≥ 하한인 영상의 P_rppg 90번째 백분위수(30편 미만이면 ② 진짜 전체).
 3. Celeb-DF 검증 197편(5-5, 평가 세트 밖)에서 작업 1 표를 τ를 넣어 다시 계산한다.
    비대칭 규칙: 메인 진짜 + SQI ≥ 하한 + P_rppg ≥ τ → 보류 / 메인 가짜 + SQI ≥ 하한 + |P_model − P_rppg| ≥ 상충 임계 → 보류.
@@ -26,6 +27,7 @@ OUT = Path('/app/out/rppg_region')
 INDEX = OUT / 'index.jsonl'
 TASK3 = OUT / 'task3_result.json'
 NEW_MODEL = OUT / 'p_rppg_region_model.json'
+BASE_MODEL = OUT / 'p_rppg_base6_model.json'
 SPLIT = Path('/app/out/stage5/ffpp_split.json')
 VAL = Path('/app/out/stage5/celebdf_val.jsonl')
 RESULT = OUT / 'final_rule.json'
@@ -63,9 +65,9 @@ def final_verdict(main: str, pm: float, pr: float, q: float, tau: float) -> str:
 def main() -> int:
     task3 = json.loads(TASK3.read_text(encoding='utf-8'))
     cont = bool(task3['decision']['continue'])
-    model = json.loads(NEW_MODEL.read_text(encoding='utf-8')) if cont else p_rppg_model.load_model()
+    model = json.loads((NEW_MODEL if cont else BASE_MODEL).read_text(encoding='utf-8'))
     names = model['features']
-    print(f'작업 3 결과: {"계속" if cont else "멈춤"} → P_rppg 모델: {"새 특징 모델 " + str(len(names)) + "개" if cont else "서비스 모델(특징 6개)"}')
+    print(f'작업 3 결과: {"계속" if cont else "멈춤"} → P_rppg 모델: {"새 특징 모델 " + str(len(names)) + "개" if cont else "①로 다시 학습한 기존 특징 6개 모델"}')
 
     # 2. τ — ② 진짜 영상
     ffpp = index_rows('ffpp')

@@ -232,7 +232,7 @@ def _analyze(db, job: Job, tracker: Tracker) -> str:
 def _real_rppg_stage(job: Job, tracker: Tracker, main: dummy.MainModelValues) -> dict:
     """
     실제 rPPG: 영상 전체 프레임의 얼굴 ROI 추적 → 특징 6개(rppg_features, FF++ 검증과 같은 함수) → SQI.
-    P_rppg는 특징 6개로 분류기(FF++ c0로 학습한 로지스틱 회귀, analysis/p_rppg_model.json)가 낸다.
+    P_rppg는 특징 6개로 분류기(FF++ c0 Deepfakes·FaceSwap으로 학습한 로지스틱 회귀, analysis/p_rppg_model.json)가 낸다.
     USE_DUMMY_P_RPPG를 켜면 예전처럼 P_model 값을 임시로 쓴다(판정은 메인 모델 단독과 같음).
     추적 중에는 진행률을 쓸 때마다 취소를 확인하므로 취소하면 바로 멈춘다.
     """

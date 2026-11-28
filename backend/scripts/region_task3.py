@@ -29,6 +29,7 @@ CACHE = OUT / 'compare_features.jsonl'
 SPLIT = Path('/app/out/stage5/ffpp_split.json')
 RESULT = OUT / 'task3_result.json'
 MODEL_OUT = OUT / 'p_rppg_region_model.json'  # ①만으로 학습한 새 특징 모델(analysis/p_rppg_model.json과 같은 형식)
+BASE_MODEL_OUT = OUT / 'p_rppg_base6_model.json'  # ①만으로 학습한 기존 특징 6개 모델 — 멈춤일 때 최종 버전(변경 기록 2026-11-28)
 BASE = list(rppg_features.FEATURE_KEYS)
 NEW = list(compare.FEATURE_KEYS)
 SETS = {'base6': BASE, 'new2': NEW, 'comb8': BASE + NEW}
@@ -166,6 +167,9 @@ def main() -> int:
     MODEL_OUT.write_text(json.dumps(export(models[chosen], SETS[chosen], cvs[chosen]['C'], cvs[chosen]['cv_auc'], n_pairs),
                                     ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print(f'저장: {MODEL_OUT}')
+    BASE_MODEL_OUT.write_text(json.dumps(export(models['base6'], SETS['base6'], cvs['base6']['C'], cvs['base6']['cv_auc'], n_pairs),
+                                         ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    print(f'저장: {BASE_MODEL_OUT}')
     if train_only:
         return 0
 

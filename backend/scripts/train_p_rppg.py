@@ -1,7 +1,7 @@
 """
 5단계 P_rppg 분류기 학습·평가 — docs/stage5-preregistration.md 2·3절을 그대로 따른다.
 
-  python -m scripts.train_p_rppg train            학습 쌍 교차검증(C 고르기, SVM 비교) → 최종 모델을 analysis/p_rppg_model.json에 저장
+  python -m scripts.train_p_rppg train            학습 쌍 교차검증(C 고르기, SVM 비교) → analysis/p_rppg_model_stage5.json(5단계 기록, 14주차 서비스 모델은 region_task3가 만든다)
   python -m scripts.train_p_rppg test             시험 쌍을 최종 모델로 **한 번만** 평가(결과 파일이 있으면 다시 하지 않음)
   python -m scripts.train_p_rppg own /own/…mp4    직접 찍은 영상의 P_rppg (참고 확인, 기준과 별개)
 
@@ -19,7 +19,9 @@ from pathlib import Path
 import numpy as np
 
 from analysis import rppg_features, settings
-from analysis.p_rppg import MODEL_PATH, predict
+from analysis.p_rppg import MODEL_PATH as _SERVICE_PATH, predict
+
+MODEL_PATH = _SERVICE_PATH.with_name("p_rppg_model_stage5.json")  # 5단계 모델 기록(서비스 모델은 14주차에 region_task3 모델로 바뀜)
 
 FEATURES = rppg_features.FEATURE_KEYS  # 6개, 순서 고정
 C_GRID = (0.01, 0.03, 0.1, 0.3, 1, 3, 10)
